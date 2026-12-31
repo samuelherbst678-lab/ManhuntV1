@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Manhunt Command Center</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Tone.js für Signalton ohne externe Sound-URLs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+
+  <style>
+    :root {
+      --bg-black: #050811;
+      --bg-navy: #0a0f1d;
+      --bg-card: #10172a;
+      --bg-card-elevated: #162038;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --speedhunt: #ef4444;
+      --silenthunt: #22c55e;
+      --joker: #a855f7;
+      --warning: #ff1f42;
+      --sl: #f8fafc;
+      --hunter: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-black);
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Blinkendes Warnbanner */
+    @keyframes pulseAlert {
+      0%, 100% { background-color: rgba(220, 38, 38, 0.96); box-shadow: 0 0 28px rgba(239, 68, 68, 0.75); }
+      50% { background-color: rgba(127, 29, 29, 0.98); box-shadow: 0 0 8px rgba(239, 68, 68, 0.3); }
+    }
+    .alert-flash {
+      animation: pulseAlert 0.85s infinite ease-in-out;
+    }
+
+    /* Dezente Scrollbars */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(5, 8, 17, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+
+    /* Glas-Effekt */
+    .glass {
+      background: rgba(10, 15, 29, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* Drawer Animation */
+    #drawerSheet {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #drawerSheet.closed {
+      transform: translateY(105%);
+    }
+    #drawerSheet.open {
+      transform: translateY(0%);
+    }
+
+    /* Karten-Canvas */
+    #fallbackMapCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Range Slider Styling */
+    input[type="range"].mh-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].mh-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #050811;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-[#050811] text-slate-100 select-none">
+
+  <!-- ==================== GLOBALES WARN-BANNER ==================== -->
+  <div id="globalAlertBanner" class="hidden fixed top-0 left-0 right-0 z-[120] alert-flash text-white px-4 py-3 flex items-center justify-between gap-3 border-b border-red-300/40">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="text-xl shrink-0">🚨</span>
+      <div class="min-w-0">
+        <div id="globalAlertTitle" class="font-extrabold text-xs uppercase tracking-wider truncate">ALARM</div>
+        <div id="globalAlertText" class="text-xs text-red-100 truncate">Nachricht...</div>
+      </div>
+    </div>
+    <button onclick="dismissAlertBanner()" class="shrink-0 bg-black/35 hover:bg-black/55 px-3 py-1.5 rounded-lg text-xs font-bold">OK</button>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toastContainer" class="fixed top-16 right-3 left-3 sm:left-auto sm:w-80 z-[110] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== LOBBY / LOGIN OVERLAY ==================== -->
+  <div id="lobbyOverlay" class="fixed inset-0 z-[100] bg-[#050811] overflow-y-auto flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#0a0f1d] border border-slate-700/60 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-black/80">
+      <!-- Header -->
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-red-600 via-purple-600 to-blue-600 flex items-center justify-center text-2xl shadow-lg">
+          🎯
+        </div>
+        <div>
+          <h1 class="text-xl font-black tracking-tight text-white">MANHUNT</h1>
+          <p class="text-xs text-slate-400 font-medium">Command Center • Multi-Device Lobby</p>
+        </div>
+      </div>
+
+      <!-- Mode Switch -->
+      <div class="grid grid-cols-2 gap-1.5 bg-[#050811] p-1 rounded-2xl border border-slate-800 mb-4">
+        <button id="tabCreateBtn" onclick="setLobbyTab('create')" class="py-2 rounded-xl text-xs font-bold bg-blue-600 text-white transition">Lobby erstellen</button>
+        <button id="tabJoinBtn" onclick="setLobbyTab('join')" class="py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition">Beitreten</button>
+      </div>
+
+      <!-- Lobby Code -->
+      <div class="mb-4">
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">
+          4-stelliger Lobby-Code (A–Z, 0–9, #)
+        </label>
+        <div class="flex gap-2">
+          <input id="lobbyCodeInput" type="text" maxlength="4" value="A7#K"
+            class="flex-1 bg-[#050811] border border-slate-700 rounded-xl px-3.5 py-2.5 text-center font-mono text-lg font-black tracking-[0.28em] text-white uppercase focus:border-blue-500 outline-none"
+            placeholder="A7#K" />
+          <button id="genCodeBtn" onclick="generateRandomLobbyCode()"
+            class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200">
+            🎲 Neu
+          </button>
+        </div>
+      </div>
+
+      <!-- Rolle wählen -->
+      <div class="mb-4">
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Deine Rolle</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="selectLoginRole('SL')" id="roleBtnSL"
+            class="role-pick p-2.5 rounded-2xl border border-white/60 bg-white/10 text-white text-center transition">
+            <div class="text-lg">👑</div>
+            <div class="text-[11px] font-bold mt-0.5">Spielleitung</div>
+          </button>
+          <button onclick="selectLoginRole('PLAYER')" id="roleBtnPLAYER"
+            class="role-pick p-2.5 rounded-2xl border border-slate-700 bg-[#050811] text-slate-300 text-center transition">
+            <div class="text-lg">🏃</div>
+            <div class="text-[11px] font-bold mt-0.5">Spieler</div>
+          </button>
+          <button onclick="selectLoginRole('HUNTER')" id="roleBtnHUNTER"
+            class="role-pick p-2.5 rounded-2xl border border-slate-700 bg-[#050811] text-slate-300 text-center transition">
+            <div class="text-lg">🕵️</div>
+            <div class="text-[11px] font-bold mt-0.5">Hunter</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Nummer & Name -->
+      <div class="grid grid-cols-3 gap-2 mb-5">
+        <div class="col-span-1">
+          <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1">Nr.</label>
+          <select id="loginNumberSelect" class="w-full bg-[#050811] border border-slate-700 rounded-xl px-2.5 py-2.5 text-sm font-bold text-white outline-none focus:border-blue-500">
+            <option value="1">SL 1</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1">Anzeigename</label>
+          <input id="loginNameInput" type="text" placeholder="z. B. Leon / Chief"
+            class="w-full bg-[#050811] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-blue-500" />
+        </div>
+      </div>
+
+      <!-- Enter Button -->
+      <button onclick="enterLobby()"
+        class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-sm tracking-wide shadow-lg shadow-blue-900/40 transition">
+        LOBBY STARTEN / BEITRETEN
+      </button>
+
+      <!-- Sync Info -->
+      <div class="mt-4 pt-3 border-t border-slate-800/90 flex items-center justify-between text-[11px] text-slate-400">
+        <span id="syncModeBadge" class="inline-flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Demo / LocalStorage Sync
+        </span>
+        <button onclick="openSettingsNote()" class="text-blue-400 hover:text-blue-300 font-semibold">Firebase / Maps Key</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== HAUPT-APP ==================== -->
+  <div id="mainApp" class="hidden relative w-full h-full overflow-hidden">
+
+    <!-- Vollbild-Karte (Google Maps oder interaktives Dark Canvas Fallback) -->
+    <div id="mapContainer" class="absolute inset-0 z-0 bg-[#050811]">
+      <div id="googleMapDiv" class="hidden w-full h-full"></div>
+      <canvas id="fallbackMapCanvas"></canvas>
+    </div>
+
+    <!-- Top HUD Bar -->
+    <div class="fixed top-2.5 left-2.5 right-2.5 z-30 flex items-start justify-between gap-2 pointer-events-none">
+      <!-- Lobby & Rollen-Badge -->
+      <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto shadow-xl max-w-[65%]">
+        <div id="hudRoleDot" class="w-3.5 h-3.5 rounded-full bg-white shrink-0 ring-2 ring-white/25"></div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span id="hudRoleLabel" class="font-extrabold text-xs text-white truncate">SL 1</span>
+            <span id="hudLobbyCode" class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 border border-slate-700">A7#K</span>
+          </div>
+          <div id="hudSubStatus" class="text-[10px] text-slate-400 truncate">Berlin • 800 km² • Zone aktiv</div>
+        </div>
+      </div>
+
+      <!-- Schnell-Aktionen rechts -->
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button onclick="togglePinMode()" id="pinModeBtn" title="Pin auf Karte setzen"
+          class="glass px-2.5 py-2 rounded-2xl text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1 shadow-xl">
+          <span>📌</span><span class="hidden sm:inline">Pin</span>
+        </button>
+        <button onclick="requestGPSUpdate()" title="GPS aktualisieren"
+          class="glass px-2.5 py-2 rounded-2xl text-xs font-bold text-slate-200 hover:text-white shadow-xl">
+          📡
+        </button>
+        <button onclick="logoutToLobby()" title="Lobby wechseln"
+          class="glass px-2.5 py-2 rounded-2xl text-xs font-bold text-slate-300 hover:text-red-300 shadow-xl">
+          ⎋
+        </button>
+      </div>
+    </div>
+
+    <!-- Kompaktes Karten-Overlay: Ping-Verlauf-Schieberegler & Timer -->
+    <div class="fixed left-2.5 right-2.5 bottom-[74px] z-20 flex flex-col gap-1.5 pointer-events-none">
+      <!-- Live-Status Chips -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 pointer-events-auto">
+        <div class="glass rounded-full px-2.5 py-1 text-[10px] font-bold text-emerald-400 border-emerald-500/30 shrink-0">
+          SH: <span id="chipSilentTimer">01:59:59</span>
+        </div>
+        <div class="glass rounded-full px-2.5 py-1 text-[10px] font-bold text-blue-300 border-blue-500/30 shrink-0">
+          Sp-Info: <span id="chipPlayerInfoTimer">59:59</span>
+        </div>
+        <div class="glass rounded-full px-2.5 py-1 text-[10px] font-bold text-red-400 border-red-500/30 shrink-0">
+          SpH: <span id="chipSpeedhuntCount">3/3</span>
+        </div>
+        <button id="chipTestMoveBtn" onclick="toggleManualMoveMode()"
+          class="hidden glass rounded-full px-2.5 py-1 text-[10px] font-bold text-amber-300 border-amber-500/30 shrink-0">
+          ✋ Marker bewegen
+        </button>
+      </div>
+
+      <!-- Ping-Verlauf-Schieberegler -->
+      <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto shadow-xl">
+        <label class="flex items-center gap-1.5 text-[10px] font-bold text-slate-300 shrink-0 cursor-pointer">
+          <input id="toggleHistoryPins" type="checkbox" checked onchange="renderMap()" class="accent-sky-400 w-3.5 h-3.5 rounded" />
+          Verlauf
+        </label>
+        <input id="historySlider" type="range" min="0" max="100" value="100" oninput="onHistorySliderChange(this.value)"
+          class="mh-slider flex-1" />
+        <span id="historySliderLabel" class="font-mono text-[10px] font-bold text-sky-300 w-11 text-right shrink-0">LIVE</span>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 glass border-t border-slate-700/60 px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div id="bottomNavGrid" class="grid grid-cols-5 gap-1 max-w-2xl mx-auto">
+        <!-- Wird dynamisch je nach Rolle befüllt -->
+      </div>
+    </nav>
+
+    <!-- Ausfahrbares Drawer-Menü -->
+    <div id="drawerSheet" class="closed fixed left-0 right-0 bottom-[62px] z-30 max-h-[76vh] flex flex-col glass rounded-t-3xl border-t border-slate-600/50 shadow-2xl">
+      <!-- Drawer Handle & Header -->
+      <div class="px-4 pt-2.5 pb-2.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span id="drawerIcon" class="text-base">📋</span>
+          <h2 id="drawerTitle" class="font-extrabold text-sm text-white tracking-wide">Menü</h2>
+        </div>
+        <button onclick="closeDrawer()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold flex items-center justify-center">✕</button>
+      </div>
+      <!-- Drawer Body -->
+      <div id="drawerBody" class="p-4 overflow-y-auto space-y-4"></div>
+    </div>
+
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. KONFIGURATION (Firebase & Google Maps – optional eintragen)
+     *************************************************************************/
+    const APP_CONFIG = {
+      // Optional: Google Maps JavaScript API Key hier eintragen.
+      // Ohne Key startet automatisch die voll interaktive dunkle Canvas-Karte.
+      GOOGLE_MAPS_API_KEY: "",
+
+      // Optional: Firebase Realtime Database Config für echtes Multi-Device-Sync über Internet.
+      // Ohne Config läuft die App sofort im LocalStorage-Sync / Demo-Modus (gleicher Browser / Tabs).
+      FIREBASE_CONFIG: {
+        apiKey: "",
+        authDomain: "",
+        databaseURL: "",
+        projectId: "",
+        storageBucket: "",
+        messagingSenderId: "",
+        appId: ""
+      }
+    };
+
+    /*************************************************************************
+     * 2. FARBEN, ROLLEN & JOKER-DEFINITIONEN
+     *************************************************************************/
+    const PLAYER_COLORS = {
+      1: { name: "Blau",   hex: "#3b82f6" },
+      2: { name: "Grün",   hex: "#22c55e" },
+      3: { name: "Gelb",   hex: "#eab308" },
+      4: { name: "Orange", hex: "#f97316" },
+      5: { name: "Braun",  hex: "#a16207" },
+      6: { name: "Pink",   hex: "#ec4899" },
+      7: { name: "Türkis", hex: "#14b8a6" },
+      8: { name: "Beige",  hex: "#d6c5a3" },
+      9: { name: "Lila",   hex: "#a855f7" }
+    };
+
+    const JOKER_DEFS = [
+      { id: "regen",   icon: "❤️", name: "Regeneration",   timed: true,  defaultMin: 60, desc: "Keine SH/SpH-Pings an die Taskforce." },
+      { id: "hunter",  icon: "🔭", name: "Hunter erfragen", timed: true,  defaultMin: 5,  desc: "Zeigt den Standort aller Hunter." },
+      { id: "catchf",  icon: "🛡️", name: "Catch Free",     timed: true,  defaultMin: 30, desc: "Für die Dauer nicht catchbar." },
+      { id: "fakep",   icon: "📍", name: "Fake Ping",      timed: false, defaultMin: 0,  desc: "Setzt einen falschen Ping auf der Karte." },
+      { id: "hotel",   icon: "🏨", name: "Hotel",          timed: true,  defaultMin: 240,desc: "Im Hotel nicht catchbar." },
+      { id: "comm",    icon: "💬", name: "Kommunikation",  timed: false, defaultMin: 0,  desc: "Schaltet Nachrichten-Kontingent frei." }
+    ];
+
+    /*************************************************************************
+     * 3. GLOBALER APP-ZUSTAND
+     *************************************************************************/
+    let currentUser = {
+      lobbyCode: "A7#K",
+      role: "SL", // 'SL' | 'PLAYER' | 'HUNTER'
+      number: 1,
+      name: "Spielleitung 1"
+    };
+
+    let activeDrawerTab = null;
+    let pinPlacementMode = false;
+    let manualMoveMode = false;
+    let selectedMoveTargetId = null;
+    let googleMapInstance = null;
+    let gmMarkers = {};
+    let gmZoneCircle = null;
+    let useGoogleMaps = false;
+
+    // Fallback-Karten Koordinaten-Box (Zentrum Berlin)
+    const DEFAULT_CENTER = { lat: 52.5200, lng: 13.4050 };
+
+    function createInitialState(code = "A7#K") {
+      const players = {};
+      for (let i = 1; i <= 9; i++) {
+        const angle = (i / 9) * Math.PI * 2;
+        players[`S${i}`] = {
+          id: `S${i}`,
+          number: i,
+          name: `Spieler ${i}`,
+          color: PLAYER_COLORS[i].hex,
+          lat: DEFAULT_CENTER.lat + Math.sin(angle) * 0.045,
+          lng: DEFAULT_CENTER.lng + Math.cos(angle) * 0.075,
+          caught: false,
+          outsideSince: null, // timestamp wenn außerhalb der Zone
+          outsideAlerted: false,
+          commLeft: 3, // Begrenztes Kontingent Spieler -> Spieler
+          activeJokers: {} // jokerId -> { until, active }
+        };
+      }
+
+      const hunters = {};
+      for (let i = 1; i <= 7; i++) {
+        const angle = (i / 7) * Math.PI * 2 + 0.3;
+        hunters[`H${i}`] = {
+          id: `H${i}`,
+          number: i,
+          name: `Hunter ${i}`,
+          color: "#94a3b8",
+          lat: DEFAULT_CENTER.lat + Math.sin(angle) * 0.02,
+          lng: DEFAULT_CENTER.lng + Math.cos(angle) * 0.03
+        };
+      }
+
+      return {
+        lobbyCode: code,
+        updatedAt: Date.now(),
+        rules: {
+          timeframe: "96 Stunden",
+          locationName: "Berlin",
+          zoneAreaKm2: 800,
+          zoneCenter: { lat: 52.5200, lng: 13.4050 },
+          publicTransportAllowed: true,
+          hunterCarActive: true,
+          noTransitOnSpeedhunt: true,
+          proximityAlarmEnabled: true,
+          proximityRadiusM: 500,
+          proximityTriggersLive: false,
+          silentHuntIntervalMin: 120,
+          playerInfoIntervalMin: 60,
+          speedhuntsPerDay: 3
+        },
+        game: {
+          silentHuntRemainingSec: 7200,
+          playerInfoRemainingSec: 3600,
+          speedhuntsLeft: 3,
+          speedhuntActive: false,
+          speedhuntPingsLeft: 4,
+          livePunishmentTargets: [] // ['S1', ...]
+        },
+        players,
+        hunters,
+        hunterCar: { id: "CAR", name: "Hunter-Auto", lat: 52.518, lng: 13.412 },
+        hunterHQ: { id: "HQ", name: "Hunter HQ", lat: 52.505, lng: 13.39 },
+        slLocations: {
+          SL1: { id: "SL1", name: "Spielleitung 1", lat: 52.528, lng: 13.40 }
+        },
+        pins: [
+          { id: "p1", label: "Versteck Nord", lat: 52.55, lng: 13.39, ownerRole: "SL", ownerId: "SL1", visibility: "ALL", color: "#38bdf8" }
+        ],
+        pings: [
+          { id: "pg1", type: "SILENT", targetId: "S1", label: "S1 (Silent Hunt)", lat: 52.54, lng: 13.42, ts: Date.now() - 3600 * 1000 * 2, color: "#22c55e" },
+          { id: "pg2", type: "SPEED", targetId: "S2", label: "S2 (Speedhunt 1/4)", lat: 52.53, lng: 13.37, ts: Date.now() - 1800 * 1000, color: "#ef4444" }
+        ],
+        jokerRequests: [],
+        messages: [
+          {
+            id: "m1",
+            fromId: "SL1",
+            fromRole: "SL",
+            fromName: "Spielleitung 1",
+            toScope: "ALL", // 'ALL' | 'HUNTERS' | 'PLAYERS' | 'SL'
+            text: "Willkommen in der Lobby! Das Pre-Game-Regelwerk kann vor dem Start von der Spielleitung angepasst werden.",
+            ts: Date.now() - 60000
+          }
+        ],
+        logs: [
+          { id: "l1", cat: "SYSTEM", text: `Lobby ${code} erstellt.`, ts: Date.now() - 60000 }
+        ]
+      };
+    }
+
+    let state = createInitialState("A7#K");
+
+    /*************************************************************************
+     * 4. HILFSFUNKTIONEN (Speicher, Sound, Toast, Alerts)
+     *************************************************************************/
+    function storageKey(code) {
+      return `manhunt_lobby_v1_${code}`;
+    }
+
+    function saveState() {
+      state.updatedAt = Date.now();
+      try {
+        localStorage.setItem(storageKey(state.lobbyCode), JSON.stringify(state));
+      } catch (e) {
+        console.warn("LocalStorage Speichern fehlgeschlagen:", e);
+      }
+      updateHUD();
+      renderMap();
+    }
+
+    function loadState(code) {
+      try {
+        const raw = localStorage.getItem(storageKey(code));
+        if (raw) {
+          state = JSON.parse(raw);
+          return true;
+        }
+      } catch (e) {
+        console.warn("LocalStorage Laden fehlgeschlagen:", e);
+      }
+      return false;
+    }
+
+    // Auf Änderungen aus anderen Browser-Tabs reagieren
+    window.addEventListener("storage", (e) => {
+      if (e.key === storageKey(state.lobbyCode) && e.newValue) {
+        try {
+          state = JSON.parse(e.newValue);
+          updateHUD();
+          renderMap();
+          if (activeDrawerTab) renderDrawerContent(activeDrawerTab);
+        } catch (err) {}
+      }
+    });
+
+    function addLog(cat, text) {
+      state.logs.unshift({
+        id: "l" + Date.now() + Math.random().toString(16).slice(2, 5),
+        cat,
+        text,
+        ts: Date.now()
+      });
+      if (state.logs.length > 250) state.logs.pop();
+    }
+
+    function showToast(msg, color = "blue") {
+      const container = document.getElementById("toastContainer");
+      const el = document.createElement("div");
+      const colorMap = {
+        red: "border-red-500/60 bg-red-950/90 text-red-100",
+        green: "border-emerald-500/60 bg-emerald-950/90 text-emerald-100",
+        purple: "border-purple-500/60 bg-purple-950/90 text-purple-100",
+        amber: "border-amber-500/60 bg-amber-950/90 text-amber-100",
+        blue: "border-sky-500/60 bg-slate-900/95 text-slate-100"
+      };
+      el.className = `pointer-events-auto border ${colorMap[color] || colorMap.blue} rounded-2xl px-3.5 py-2.5 text-xs font-semibold shadow-xl backdrop-blur-md transition`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    function triggerAlertBanner(title, text) {
+      document.getElementById("globalAlertTitle").textContent = title;
+      document.getElementById("globalAlertText").textContent = text;
+      document.getElementById("globalAlertBanner").classList.remove("hidden");
+      try {
+        if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+        if (window.Tone && Tone.context.state === "running") {
+          const synth = new Tone.Synth().toDestination();
+          synth.triggerAttackRelease("A5", "16n");
+        }
+      } catch (e) {}
+    }
+
+    function dismissAlertBanner() {
+      document.getElementById("globalAlertBanner").classList.add("hidden");
+    }
+
+    function formatTime(sec) {
+      sec = Math.max(0, Math.floor(sec));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    }
+
+    function formatClock(ts) {
+      const d = new Date(ts);
+      return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    // Haversine Distanz in Metern
+    function distanceMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function zoneRadiusMeters() {
+      return Math.sqrt((state.rules.zoneAreaKm2 * 1_000_000) / Math.PI);
+    }
+
+    /*************************************************************************
+     * 5. LOBBY & LOGIN LOGIK
+     *************************************************************************/
+    let loginTab = "create";
+    let loginRole = "SL";
+
+    function setLobbyTab(tab) {
+      loginTab = tab;
+      document.getElementById("tabCreateBtn").className =
+        tab === "create"
+          ? "py-2 rounded-xl text-xs font-bold bg-blue-600 text-white transition"
+          : "py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition";
+      document.getElementById("tabJoinBtn").className =
+        tab === "join"
+          ? "py-2 rounded-xl text-xs font-bold bg-blue-600 text-white transition"
+          : "py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition";
+      document.getElementById("genCodeBtn").style.display = tab === "create" ? "block" : "none";
+    }
+
+    function generateRandomLobbyCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#";
+      let code = "";
+      for (let i = 0; i < 4; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      document.getElementById("lobbyCodeInput").value = code;
+    }
+
+    function selectLoginRole(role) {
+      loginRole = role;
+      ["SL", "PLAYER", "HUNTER"].forEach((r) => {
+        const btn = document.getElementById(`roleBtn${r}`);
+        if (r === role) {
+          btn.className =
+            r === "SL"
+              ? "role-pick p-2.5 rounded-2xl border border-white bg-white/15 text-white text-center transition"
+              : r === "PLAYER"
+              ? "role-pick p-2.5 rounded-2xl border border-blue-400 bg-blue-500/20 text-white text-center transition"
+              : "role-pick p-2.5 rounded-2xl border border-slate-400 bg-slate-600/30 text-white text-center transition";
+        } else {
+          btn.className = "role-pick p-2.5 rounded-2xl border border-slate-700 bg-[#050811] text-slate-400 text-center transition";
+        }
+      });
+
+      const sel = document.getElementById("loginNumberSelect");
+      sel.innerHTML = "";
+      const max = role === "PLAYER" ? 9 : role === "HUNTER" ? 7 : 3;
+      const prefix = role === "PLAYER" ? "S" : role === "HUNTER" ? "H" : "SL ";
+      for (let i = 1; i <= max; i++) {
+        const opt = document.createElement("option");
+        opt.value = i;
+        opt.textContent = `${prefix}${i}`;
+        sel.appendChild(opt);
+      }
+    }
+
+    function openSettingsNote() {
+      showToast("Trage GOOGLE_MAPS_API_KEY und FIREBASE_CONFIG oben im APP_CONFIG-Block von index.html ein.", "blue");
+    }
+
+    function enterLobby() {
+      const code = (document.getElementById("lobbyCodeInput").value || "").trim().toUpperCase();
+      if (!/^[A-Z0-9#]{4}$/.test(code)) {
+        showToast("Bitte einen 4-stelligen Code aus A-Z, 0-9 und # eingeben!", "red");
+        return;
+      }
+      const num = parseInt(document.getElementById("loginNumberSelect").value, 10) || 1;
+      const defaultName =
+        loginRole === "SL" ? `Spielleitung ${num}` : loginRole === "PLAYER" ? `Spieler ${num}` : `Hunter ${num}`;
+      const name = (document.getElementById("loginNameInput").value || "").trim() || defaultName;
+
+      currentUser = { lobbyCode: code, role: loginRole, number: num, name };
+
+      if (loginTab === "create" || !loadState(code)) {
+        state = createInitialState(code);
+        addLog("LOBBY", `${name} hat Lobby ${code} gestartet.`);
+      } else {
+        addLog("LOBBY", `${name} (${loginRole} ${num}) ist beigetreten.`);
+      }
+
+      if (loginRole === "PLAYER") {
+        state.players[`S${num}`].name = name;
+      } else if (loginRole === "HUNTER") {
+        state.hunters[`H${num}`].name = name;
+      } else {
+        state.slLocations[`SL${num}`] = {
+          id: `SL${num}`,
+          name,
+          lat: DEFAULT_CENTER.lat + 0.006 * num,
+          lng: DEFAULT_CENTER.lng
+        };
+      }
+
+      saveState();
+      document.getElementById("lobbyOverlay").classList.add("hidden");
+      document.getElementById("mainApp").classList.remove("hidden");
+
+      buildBottomNav();
+      initMapEngine();
+      updateHUD();
+      showToast(`Verbunden mit Lobby ${code} als ${name}`, "green");
+    }
+
+    function logoutToLobby() {
+      closeDrawer();
+      document.getElementById("mainApp").classList.add("hidden");
+      document.getElementById("lobbyOverlay").classList.remove("hidden");
+    }
+
+    /*************************************************************************
+     * 6. HUD & NAVIGATION (ROLLENBASIERTE ANSICHTEN)
+     *************************************************************************/
+    function updateHUD() {
+      const dot = document.getElementById("hudRoleDot");
+      const label = document.getElementById("hudRoleLabel");
+      if (currentUser.role === "SL") {
+        dot.style.backgroundColor = "#ffffff";
+        label.textContent = `SL${currentUser.number} • ${currentUser.name}`;
+      } else if (currentUser.role === "PLAYER") {
+        dot.style.backgroundColor = PLAYER_COLORS[currentUser.number].hex;
+        label.textContent = `S${currentUser.number} • ${currentUser.name}`;
+      } else {
+        dot.style.backgroundColor = "#94a3b8";
+        label.textContent = `H${currentUser.number} • ${currentUser.name}`;
+      }
+
+      document.getElementById("hudLobbyCode").textContent = state.lobbyCode;
+      document.getElementById("hudSubStatus").textContent = `${state.rules.locationName} • ${state.rules.zoneAreaKm2} km² • ${state.game.speedhuntActive ? "SPEEDHUNT AKTIV" : "Normalbetrieb"}`;
+
+      document.getElementById("chipSilentTimer").textContent = formatTime(state.game.silentHuntRemainingSec);
+      document.getElementById("chipPlayerInfoTimer").textContent = formatTime(state.game.playerInfoRemainingSec);
+      document.getElementById("chipSpeedhuntCount").textContent = `${state.game.speedhuntsLeft}/${state.rules.speedhuntsPerDay}`;
+
+      const moveBtn = document.getElementById("chipTestMoveBtn");
+      if (currentUser.role === "SL") {
+        moveBtn.classList.remove("hidden");
+      } else {
+        moveBtn.classList.add("hidden");
+      }
+    }
+
+    function buildBottomNav() {
+      const nav = document.getElementById("bottomNavGrid");
+      let items = [];
+      if (currentUser.role === "SL") {
+        items = [
+          { id: "pings", icon: "📡", label: "Pings" },
+          { id: "jokers", icon: "🃏", label: "Joker" },
+          { id: "chat", icon: "💬", label: "Chat" },
+          { id: "rules", icon: "⚙️", label: "Regeln" },
+          { id: "logs", icon: "📋", label: "Logbuch" }
+        ];
+      } else if (currentUser.role === "PLAYER") {
+        items = [
+          { id: "pings", icon: "📡", label: "Pings" },
+          { id: "jokers", icon: "🃏", label: "Joker" },
+          { id: "chat", icon: "💬", label: "Chat" },
+          { id: "rules", icon: "📖", label: "Regeln" },
+          { id: "status", icon: "🏃", label: "Status" }
+        ];
+      } else {
+        items = [
+          { id: "pings", icon: "📡", label: "Pings" },
+          { id: "jokers", icon: "🔔", label: "Events" },
+          { id: "chat", icon: "💬", label: "Chat" },
+          { id: "rules", icon: "📖", label: "Regeln" },
+          { id: "status", icon: "🕵️", label: "Team" }
+        ];
+      }
+
+      nav.innerHTML = items
+        .map(
+          (it) => `
+        <button onclick="openDrawer('${it.id}', '${it.icon}', '${it.label}')"
+          class="flex flex-col items-center justify-center py-1.5 rounded-xl hover:bg-slate-800/80 active:scale-95 transition text-slate-300 hover:text-white">
+          <span class="text-base leading-none">${it.icon}</span>
+          <span class="text-[10px] font-bold mt-1">${it.label}</span>
+        </button>`
+        )
+        .join("");
+    }
+
+    function openDrawer(tabId, icon, title) {
+      if (activeDrawerTab === tabId) {
+        closeDrawer();
+        return;
+      }
+      activeDrawerTab = tabId;
+      document.getElementById("drawerIcon").textContent = icon;
+      document.getElementById("drawerTitle").textContent = title;
+      document.getElementById("drawerSheet").classList.remove("closed");
+      document.getElementById("drawerSheet").classList.add("open");
+      renderDrawerContent(tabId);
+    }
+
+    function closeDrawer() {
+      activeDrawerTab = null;
+      document.getElementById("drawerSheet").classList.remove("open");
+      document.getElementById("drawerSheet").classList.add("closed");
+    }
+
+    /*************************************************************************
+     * 7. DRAWER-INHALTE (PINGS, JOKER, CHAT, REGELN, LOGBUCH, STATUS)
+     *************************************************************************/
+    function renderDrawerContent(tabId) {
+      const body = document.getElementById("drawerBody");
+      if (tabId === "pings") renderPingsTab(body);
+      else if (tabId === "jokers") renderJokersTab(body);
+      else if (tabId === "chat") renderChatTab(body);
+      else if (tabId === "rules") renderRulesTab(body);
+      else if (tabId === "logs") renderLogsTab(body);
+      else if (tabId === "status") renderStatusTab(body);
+    }
+
+    // --- PINGS TAB ---
+    function renderPingsTab(el) {
+      const isSL = currentUser.role === "SL";
+      el.innerHTML = `
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-[#050811] border border-emerald-500/35 rounded-2xl p-3">
+            <div class="text-[10px] font-bold text-emerald-400 uppercase">Silent Hunt</div>
+            <div class="text-lg font-mono font-black text-white">${formatTime(state.game.silentHuntRemainingSec)}</div>
+            <div class="text-[10px] text-slate-400">Alle ${state.rules.silentHuntIntervalMin} Min</div>
+          </div>
+          <div class="bg-[#050811] border border-red-500/35 rounded-2xl p-3">
+            <div class="text-[10px] font-bold text-red-400 uppercase">Speedhunts</div>
+            <div class="text-lg font-mono font-black text-white">${state.game.speedhuntsLeft} / ${state.rules.speedhuntsPerDay}</div>
+            <div class="text-[10px] text-slate-400">${state.game.speedhuntActive ? `Aktiv (${state.game.speedhuntPingsLeft} Pings)` : "Bereit"}</div>
+          </div>
+        </div>
+
+        ${isSL ? `
+        <div class="space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Spielleitung Aktionen</div>
+          <button onclick="triggerSilentHunt()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-xs text-white">
+            🟢 Silent Hunt jetzt auslösen (an Hunter)
+          </button>
+          <button onclick="triggerPlayerInfoPing()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-xs text-white">
+            🔵 Spieler-Info-Ping (alle Spieler sehen einander)
+          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="toggleSpeedhunt()" class="py-2.5 rounded-xl ${state.game.speedhuntActive ? "bg-slate-700" : "bg-red-600 hover:bg-red-500"} font-bold text-xs text-white">
+              ${state.game.speedhuntActive ? "⏹ Speedhunt stoppen" : "🚨 Speedhunt starten"}
+            </button>
+            <button onclick="fireSpeedhuntPing()" class="py-2.5 rounded-xl bg-red-800/80 hover:bg-red-700 border border-red-500/50 font-bold text-xs text-white">
+              📍 SpH-Ping (${state.game.speedhuntPingsLeft})
+            </button>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Straf-Live-Ping / Catch</div>
+            <div class="flex gap-2">
+              <select id="slTargetPlayer" class="flex-1 bg-[#050811] border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold text-white">
+                ${Object.values(state.players).map((p) => `<option value="${p.id}">${p.id} (${p.name}) ${p.caught ? "— CAUGHT" : ""}</option>`).join("")}
+              </select>
+              <button onclick="toggleLivePenalty()" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">Live-Ping</button>
+              <button onclick="markPlayerCaught()" class="px-3 py-2 rounded-xl bg-red-700 hover:bg-red-600 text-xs font-bold text-white">Catch!</button>
+            </div>
+          </div>
+        </div>
+        ` : ""}
+
+        <div class="pt-2 border-t border-slate-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Letzte Pings</div>
+          <div class="space-y-1.5 max-h-48 overflow-y-auto">
+            ${state.pings.slice(0, 20).map((pg) => `
+              <div class="flex items-center justify-between bg-[#050811] border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:${pg.color}"></span>
+                  <span class="font-bold text-slate-200">${pg.label}</span>
+                </div>
+                <span class="font-mono text-[10px] text-slate-400">${formatClock(pg.ts)}</span>
+              </div>
+            `).join("") || `<div class="text-xs text-slate-500">Noch keine Pings.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function triggerSilentHunt() {
+      Object.values(state.players).forEach((p) => {
+        if (p.caught) return;
+        const regenActive = p.activeJokers?.regen && p.activeJokers.regen.until > Date.now();
+        if (regenActive) {
+          addLog("JOKER", `${p.id} ist durch Regeneration geschützt – kein SH-Ping.`);
+          return;
+        }
+        state.pings.unshift({
+          id: "pg" + Date.now() + p.id,
+          type: "SILENT",
+          targetId: p.id,
+          label: `${p.id} • Silent Hunt`,
+          lat: p.lat,
+          lng: p.lng,
+          ts: Date.now(),
+          color: "#22c55e"
+        });
+      });
+      state.game.silentHuntRemainingSec = state.rules.silentHuntIntervalMin * 60;
+      addLog("PING", "Silent Hunt ausgelöst (Standorte an Hunter übermittelt).");
+      showToast("Silent Hunt ausgelöst!", "green");
+      saveState();
+      renderDrawerContent("pings");
+    }
+
+    function triggerPlayerInfoPing() {
+      state.game.playerInfoRemainingSec = state.rules.playerInfoIntervalMin * 60;
+      addLog("PING", "Stündlicher Spieler-Info-Ping gesendet.");
+      showToast("Spieler sehen nun die Positionen der anderen Spieler.", "blue");
+      saveState();
+    }
+
+    function toggleSpeedhunt() {
+      if (!state.game.speedhuntActive) {
+        if (state.game.speedhuntsLeft <= 0) {
+          showToast("Keine Speedhunts für heute mehr übrig!", "red");
+          return;
+        }
+        state.game.speedhuntActive = true;
+        state.game.speedhuntPingsLeft = 4;
+        addLog("SPEEDHUNT", "SPEEDHUNT GESTARTET! 4 Pings verfügbar.");
+        triggerAlertBanner("SPEEDHUNT GESTARTET!", state.rules.noTransitOnSpeedhunt ? "ÖPNV für Spieler gesperrt! (Ausnahme: Hunter-Auto)" : "4 Speedhunt-Pings freigeschaltet.");
+      } else {
+        state.game.speedhuntActive = false;
+        state.game.speedhuntsLeft = Math.max(0, state.game.speedhuntsLeft - 1);
+        addLog("SPEEDHUNT", `Speedhunt beendet. Verbleibend heute: ${state.game.speedhuntsLeft}`);
+        showToast("Speedhunt beendet (-1 SpH).", "amber");
+      }
+      saveState();
+      renderDrawerContent("pings");
+    }
+
+    function fireSpeedhuntPing() {
+      if (!state.game.speedhuntActive || state.game.speedhuntPingsLeft <= 0) {
+        showToast("Speedhunt nicht aktiv oder keine Pings mehr übrig.", "red");
+        return;
+      }
+      const targetId = document.getElementById("slTargetPlayer")?.value || "S1";
+      const p = state.players[targetId];
+      if (!p) return;
+      state.game.speedhuntPingsLeft--;
+      const num = 4 - state.game.speedhuntPingsLeft;
+      state.pings.unshift({
+        id: "pg" + Date.now(),
+        type: "SPEED",
+        targetId: p.id,
+        label: `${p.id} • Speedhunt ${num}/4`,
+        lat: p.lat,
+        lng: p.lng,
+        ts: Date.now(),
+        color: "#ef4444"
+      });
+      addLog("SPEEDHUNT", `Speedhunt-Ping ${num}/4 auf ${p.id} ausgelöst.`);
+      triggerAlertBanner(`SPEEDHUNT PING ${num}/4`, `Ziel: ${p.id} (${p.name})`);
+      saveState();
+      renderDrawerContent("pings");
+    }
+
+    function toggleLivePenalty() {
+      const targetId = document.getElementById("slTargetPlayer")?.value || "S1";
+      const idx = state.game.livePunishmentTargets.indexOf(targetId);
+      if (idx === -1) {
+        state.game.livePunishmentTargets.push(targetId);
+        addLog("STRAFE", `Live-Ping-Strafe für ${targetId} aktiviert!`);
+        triggerAlertBanner("REGELVERSTOß — LIVE-PING", `${targetId} wird live an Hunter übertragen!`);
+      } else {
+        state.game.livePunishmentTargets.splice(idx, 1);
+        addLog("STRAFE", `Live-Ping-Strafe für ${targetId} aufgehoben.`);
+        showToast(`Live-Ping für ${targetId} beendet.`, "green");
+      }
+      saveState();
+    }
+
+    function markPlayerCaught() {
+      const targetId = document.getElementById("slTargetPlayer")?.value || "S1";
+      const p = state.players[targetId];
+      if (!p || p.caught) return;
+      p.caught = true;
+      state.game.speedhuntsLeft = Math.max(0, state.game.speedhuntsLeft - 1);
+      if (state.game.speedhuntActive) state.game.speedhuntActive = false;
+      addLog("CATCH", `${p.id} (${p.name}) wurde gecatcht! Automatisch -1 Speedhunt.`);
+      triggerAlertBanner("CATCH!", `${p.id} ist raus! Speedhunts heute: ${state.game.speedhuntsLeft}`);
+      saveState();
+      renderDrawerContent("pings");
+    }
+
+    // --- JOKER TAB ---
+    function renderJokersTab(el) {
+      if (currentUser.role === "SL") {
+        el.innerHTML = `
+          <div class="text-[11px] font-bold uppercase tracking-wider text-purple-300">Offene Joker-Anfragen</div>
+          <div class="space-y-2">
+            ${state.jokerRequests.filter((r) => r.status === "PENDING").map((r) => `
+              <div class="bg-[#050811] border border-purple-500/50 rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="font-bold text-xs text-white">${r.icon} ${r.jokerName} — ${r.playerId}</div>
+                  <span class="text-[10px] font-mono text-purple-300">${r.durationMin > 0 ? r.durationMin + " Min" : "Sofort"}</span>
+                </div>
+                <div class="flex gap-2">
+                  <button onclick="approveJoker('${r.id}', true)" class="flex-1 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">✓ Freigeben</button>
+                  <button onclick="approveJoker('${r.id}', false)" class="flex-1 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white">✕ Ablehnen</button>
+                </div>
+              </div>
+            `).join("") || `<div class="text-xs text-slate-400 bg-[#050811] rounded-xl p-3 border border-slate-800">Aktuell keine offenen Joker-Anfragen.</div>`}
+          </div>
+          <div class="pt-2 border-t border-slate-800 text-[11px] text-slate-400">
+            Alle 6 Joker verfügbar: Regeneration (❤️), Hunter erfragen (🔭), Catch Free (🛡️), Fake Ping (📍), Hotel (🏨), Kommunikation (💬).
+          </div>
+        `;
+      } else if (currentUser.role === "PLAYER") {
+        const pid = `S${currentUser.number}`;
+        el.innerHTML = `
+          <div class="text-xs text-slate-300">Löse einen Joker ein – die Spielleitung prüft und aktiviert ihn sofort.</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${JOKER_DEFS.map((j) => `
+              <div class="bg-[#050811] border border-purple-500/35 rounded-2xl p-3 flex flex-col justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2 font-extrabold text-sm text-white">
+                    <span class="text-lg">${j.icon}</span> ${j.name}
+                  </div>
+                  <p class="text-[11px] text-slate-400 mt-1">${j.desc}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${j.timed ? `<input id="jDur_${j.id}" type="number" value="${j.defaultMin}" min="1" class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-white" />` : ""}
+                  <button onclick="requestJoker('${j.id}')" class="flex-1 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white">
+                    Einlösen
+                  </button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div class="text-xs text-slate-400">Hier erscheinen von der Spielleitung bestätigte Joker-Events:</div>
+          <div class="space-y-1.5">
+            ${state.jokerRequests.filter((r) => r.status === "APPROVED").map((r) => `
+              <div class="bg-[#050811] border border-purple-500/40 rounded-xl p-2.5 text-xs text-purple-200 font-semibold">
+                ${r.icon} ${r.jokerName} aktiv bei ${r.playerId} (${r.durationMin > 0 ? r.durationMin + " Min" : "aktiv"})
+              </div>
+            `).join("") || `<div class="text-xs text-slate-500">Keine aktiven Joker-Meldungen.</div>`}
+          </div>
+        `;
+      }
+    }
+
+    function requestJoker(jokerId) {
+      const j = JOKER_DEFS.find((x) => x.id === jokerId);
+      if (!j) return;
+      const dur = j.timed ? parseInt(document.getElementById(`jDur_${j.id}`)?.value, 10) || j.defaultMin : 0;
+      const req = {
+        id: "jr" + Date.now(),
+        jokerId: j.id,
+        jokerName: j.name,
+        icon: j.icon,
+        playerId: `S${currentUser.number}`,
+        durationMin: dur,
+        status: "PENDING",
+        ts: Date.now()
+      };
+      state.jokerRequests.unshift(req);
+      addLog("JOKER", `${req.playerId} hat Joker "${j.name}" (${dur > 0 ? dur + " Min" : "Sofort"}) angefragt.`);
+      showToast(`Joker "${j.name}" an Spielleitung gesendet!`, "purple");
+      saveState();
+      renderDrawerContent("jokers");
+    }
+
+    function approveJoker(reqId, approved) {
+      const r = state.jokerRequests.find((x) => x.id === reqId);
+      if (!r) return;
+      r.status = approved ? "APPROVED" : "REJECTED";
+      if (approved) {
+        const p = state.players[r.playerId];
+        if (p) {
+          p.activeJokers[r.jokerId] = {
+            active: true,
+            until: r.durationMin > 0 ? Date.now() + r.durationMin * 60000 : Date.now() + 3600000
+          };
+          if (r.jokerId === "comm") p.commLeft += 5;
+          if (r.jokerId === "fakep") {
+            state.pings.unshift({
+              id: "pgFake" + Date.now(),
+              type: "FAKE",
+              targetId: p.id,
+              label: `${p.id} • Ping`,
+              lat: p.lat + (Math.random() - 0.5) * 0.04,
+              lng: p.lng + (Math.random() - 0.5) * 0.05,
+              ts: Date.now(),
+              color: "#a855f7"
+            });
+          }
+        }
+        addLog("JOKER", `SL hat Joker "${r.jokerName}" für ${r.playerId} FREIGEGEBEN.`);
+        showToast(`Joker "${r.jokerName}" aktiviert!`, "purple");
+      } else {
+        addLog("JOKER", `SL hat Joker "${r.jokerName}" für ${r.playerId} abgelehnt.`);
+      }
+      saveState();
+      renderDrawerContent("jokers");
+    }
+
+    // --- CHAT TAB (STRENGE ROLLENRECHTE) ---
+    function renderChatTab(el) {
+      const role = currentUser.role;
+      const scopeOptions =
+        role === "SL"
+          ? `<option value="ALL">Alle (Broadcast)</option><option value="HUNTERS">Nur Hunter</option><option value="PLAYERS">Nur Spieler</option>`
+          : role === "HUNTER"
+          ? `<option value="HUNTERS">Hunter & Spielleitung</option><option value="SL">Nur Spielleitung</option>`
+          : `<option value="SL">Spielleitung (unbegrenzt)</option><option value="PLAYERS">Spieler untereinander (${state.players[`S${currentUser.number}`]?.commLeft || 0} frei)</option>`;
+
+      const visibleMsgs = state.messages.filter((m) => {
+        if (role === "SL") return true;
+        if (role === "HUNTER") {
+          if (m.fromRole === "PLAYER" && m.toScope !== "ALL") return false;
+          return m.toScope === "ALL" || m.toScope === "HUNTERS" || m.fromRole === "HUNTER" || m.fromRole === "SL";
+        }
+        // PLAYER
+        if (m.fromRole === "HUNTER") return false; // Spieler <-> Hunter gesperrt!
+        return m.toScope === "ALL" || m.toScope === "PLAYERS" || m.fromId === `S${currentUser.number}` || (m.fromRole === "SL" && (m.toScope === "ALL" || m.toScope === "PLAYERS"));
+      });
+
+      el.innerHTML = `
+        <div class="text-[10px] text-slate-400 bg-[#050811] border border-slate-800 rounded-xl px-3 py-1.5">
+          Rechte: SL → Alle • Hunter ↔ Hunter/SL • Spieler ↔ SL & begrenzt an Spieler • <b>Spieler ↔ Hunter gesperrt</b>
+        </div>
+        <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
+          ${visibleMsgs.slice(-30).map((m) => `
+            <div class="bg-[#050811] border border-slate-800 rounded-2xl p-2.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-extrabold ${m.fromRole === "SL" ? "text-white" : m.fromRole === "PLAYER" ? "text-sky-400" : "text-slate-300"}">
+                  ${m.fromName} <span class="text-[9px] text-slate-500">→ ${m.toScope}</span>
+                </span>
+                <span class="font-mono text-[9px] text-slate-500">${formatClock(m.ts)}</span>
+              </div>
+              <div class="text-xs text-slate-200">${m.text}</div>
+            </div>
+          `).join("")}
+        </div>
+        <div class="space-y-2 pt-2 border-t border-slate-800">
+          <select id="chatScopeSelect" class="w-full bg-[#050811] border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white">
+            ${scopeOptions}
+          </select>
+          <div class="flex gap-2">
+            <input id="chatTextInput" type="text" placeholder="Nachricht schreiben..."
+              onkeydown="if(event.key==='Enter') sendChatMessage()"
+              class="flex-1 bg-[#050811] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-blue-500" />
+            <button onclick="sendChatMessage()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white">Senden</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function sendChatMessage() {
+      const input = document.getElementById("chatTextInput");
+      const text = (input?.value || "").trim();
+      if (!text) return;
+      const toScope = document.getElementById("chatScopeSelect")?.value || "SL";
+
+      if (currentUser.role === "PLAYER" && toScope === "PLAYERS") {
+        const p = state.players[`S${currentUser.number}`];
+        if (!p || p.commLeft <= 0) {
+          showToast("Kein Nachrichten-Kontingent mehr! Nutze den Kommunikations-Joker (💬).", "red");
+          return;
+        }
+        p.commLeft--;
+      }
+
+      state.messages.push({
+        id: "m" + Date.now(),
+        fromId: currentUser.role === "SL" ? `SL${currentUser.number}` : `${currentUser.role === "PLAYER" ? "S" : "H"}${currentUser.number}`,
+        fromRole: currentUser.role,
+        fromName: currentUser.name,
+        toScope,
+        text,
+        ts: Date.now()
+      });
+      saveState();
+      renderDrawerContent("chat");
+    }
+
+    // --- PRE-GAME REGELWERK TAB ---
+    function renderRulesTab(el) {
+      const isSL = currentUser.role === "SL";
+      const r = state.rules;
+      el.innerHTML = `
+        <div class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 font-bold uppercase">Ort / Zone</label>
+              <input id="ruleLocation" ${isSL ? "" : "disabled"} value="${r.locationName}" class="w-full mt-1 bg-[#050811] border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-bold uppercase">Zonen-Fläche (km²)</label>
+              <input id="ruleArea" type="number" ${isSL ? "" : "disabled"} value="${r.zoneAreaKm2}" class="w-full mt-1 bg-[#050811] border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 font-bold uppercase">Zeitraum</label>
+              <input id="ruleTimeframe" ${isSL ? "" : "disabled"} value="${r.timeframe}" class="w-full mt-1 bg-[#050811] border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-bold uppercase">Näherungsradius (m)</label>
+              <input id="ruleProxRad" type="number" ${isSL ? "" : "disabled"} value="${r.proximityRadiusM}" class="w-full mt-1 bg-[#050811] border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+          </div>
+
+          <div class="bg-[#050811] border border-slate-800 rounded-2xl p-3 space-y-2.5">
+            <label class="flex items-center justify-between">
+              <span class="font-semibold">ÖPNV allgemein erlaubt</span>
+              <input id="ruleTransit" type="checkbox" ${r.publicTransportAllowed ? "checked" : ""} ${isSL ? "" : "disabled"} class="accent-blue-500 w-4 h-4" />
+            </label>
+            <label class="flex items-center justify-between">
+              <span class="font-semibold">Hunter-Auto aktiv</span>
+              <input id="ruleHunterCar" type="checkbox" ${r.hunterCarActive ? "checked" : ""} ${isSL ? "" : "disabled"} class="accent-blue-500 w-4 h-4" />
+            </label>
+            <label class="flex items-center justify-between">
+              <span class="font-semibold">Speedhunt ÖPNV-Verbot (Ausn. Auto)</span>
+              <input id="ruleNoTransitSpH" type="checkbox" ${r.noTransitOnSpeedhunt ? "checked" : ""} ${isSL ? "" : "disabled"} class="accent-red-500 w-4 h-4" />
+            </label>
+            <label class="flex items-center justify-between">
+              <span class="font-semibold">Spieler-Näherungsalarm</span>
+              <input id="ruleProxOn" type="checkbox" ${r.proximityAlarmEnabled ? "checked" : ""} ${isSL ? "" : "disabled"} class="accent-amber-500 w-4 h-4" />
+            </label>
+            <label class="flex items-center justify-between">
+              <span class="font-semibold">Bei Annäherung Live-Standort</span>
+              <input id="ruleProxLive" type="checkbox" ${r.proximityTriggersLive ? "checked" : ""} ${isSL ? "" : "disabled"} class="accent-red-500 w-4 h-4" />
+            </label>
+          </div>
+
+          ${isSL ? `
+          <button onclick="saveRulesFromUI()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-extrabold text-white">
+            Regelwerk speichern & an Lobby senden
+          </button>` : `<div class="text-[11px] text-slate-500 text-center">Nur die Spielleitung kann das Regelwerk ändern.</div>`}
+        </div>
+      `;
+    }
+
+    function saveRulesFromUI() {
+      state.rules.locationName = document.getElementById("ruleLocation").value || "Berlin";
+      state.rules.zoneAreaKm2 = Math.max(1, parseFloat(document.getElementById("ruleArea").value) || 800);
+      state.rules.timeframe = document.getElementById("ruleTimeframe").value || "96 Stunden";
+      state.rules.proximityRadiusM = Math.max(50, parseInt(document.getElementById("ruleProxRad").value, 10) || 500);
+      state.rules.publicTransportAllowed = document.getElementById("ruleTransit").checked;
+      state.rules.hunterCarActive = document.getElementById("ruleHunterCar").checked;
+      state.rules.noTransitOnSpeedhunt = document.getElementById("ruleNoTransitSpH").checked;
+      state.rules.proximityAlarmEnabled = document.getElementById("ruleProxOn").checked;
+      state.rules.proximityTriggersLive = document.getElementById("ruleProxLive").checked;
+
+      addLog("REGELN", `Regelwerk aktualisiert (${state.rules.locationName}, ${state.rules.zoneAreaKm2} km²).`);
+      showToast("Regelwerk gespeichert!", "green");
+      saveState();
+    }
+
+    // --- LOGBUCH TAB (SL) ---
+    function renderLogsTab(el) {
+      el.innerHTML = `
+        <div class="flex gap-2">
+          <button onclick="exportLogs('json')" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white">⬇ Export JSON</button>
+          <button onclick="exportLogs('csv')" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white">⬇ Export CSV</button>
+        </div>
+        <div class="space-y-1.5 max-h-72 overflow-y-auto">
+          ${state.logs.map((l) => `
+            <div class="bg-[#050811] border border-slate-800 rounded-xl px-3 py-2 text-xs">
+              <div class="flex justify-between text-[10px] mb-0.5">
+                <span class="font-bold text-sky-400">${l.cat}</span>
+                <span class="font-mono text-slate-500">${formatClock(l.ts)}</span>
+              </div>
+              <div class="text-slate-200">${l.text}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function exportLogs(type) {
+      let content = "";
+      let mime = "application/json";
+      if (type === "json") {
+        content = JSON.stringify(state.logs, null, 2);
+      } else {
+        mime = "text/csv";
+        content = "Zeit,Kategorie,Text\n" + state.logs.map((l) => `"${new Date(l.ts).toISOString()}","${l.cat}","${l.text.replace(/"/g, '""')}"`).join("\n");
+      }
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `manhunt-logs-${state.lobbyCode}.${type}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // --- STATUS TAB (SPIELER / HUNTER) ---
+    function renderStatusTab(el) {
+      if (currentUser.role === "PLAYER") {
+        const p = state.players[`S${currentUser.number}`];
+        el.innerHTML = `
+          <div class="bg-[#050811] border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
+            <div class="flex items-center gap-2 font-black text-sm">
+              <span class="w-3.5 h-3.5 rounded-full" style="background:${p.color}"></span>
+              ${p.id} • ${p.name}
+            </div>
+            <div class="flex justify-between"><span class="text-slate-400">Status</span><span class="font-bold ${p.caught ? "text-red-400" : "text-emerald-400"}">${p.caught ? "GECATCHT" : "AKTIV"}</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Chat-Kontingent (an Spieler)</span><span class="font-bold">${p.commLeft}</span></div>
+          </div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div class="space-y-2 text-xs">
+            ${Object.values(state.hunters).map((h) => `
+              <div class="bg-[#050811] border border-slate-800 rounded-xl px-3 py-2 flex justify-between">
+                <span class="font-bold text-slate-200">🕵️ ${h.id} • ${h.name}</span>
+                <span class="text-emerald-400 font-semibold">Online</span>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+    }
+
+    /*************************************************************************
+     * 8. KARTE (GOOGLE MAPS + INTERAKTIVES DARK CANVAS FALLBACK)
+     *************************************************************************/
+    function initMapEngine() {
+      if (APP_CONFIG.GOOGLE_MAPS_API_KEY) {
+        if (!window.google || !window.google.maps) {
+          const s = document.createElement("script");
+          s.src = `https://maps.googleapis.com/maps/api/js?key=${APP_CONFIG.GOOGLE_MAPS_API_KEY}&callback=setupGoogleMap`;
+          s.async = true;
+          document.head.appendChild(s);
+          return;
+        }
+        setupGoogleMap();
+      } else {
+        useGoogleMaps = false;
+        document.getElementById("googleMapDiv").classList.add("hidden");
+        document.getElementById("fallbackMapCanvas").classList.remove("hidden");
+        resizeFallbackCanvas();
+        renderMap();
+      }
+    }
+
+    window.setupGoogleMap = function () {
+      useGoogleMaps = true;
+      document.getElementById("fallbackMapCanvas").classList.add("hidden");
+      document.getElementById("googleMapDiv").classList.remove("hidden");
+      googleMapInstance = new google.maps.Map(document.getElementById("googleMapDiv"), {
+        center: state.rules.zoneCenter,
+        zoom: 11,
+        disableDefaultUI: true,
+        styles: [
+          { elementType: "geometry", stylers: [{ color: "#0a0f1d" }] },
+          { elementType: "labels.text.fill", stylers: [{ color: "#64748b" }] },
+          { featureType: "road", elementType: "geometry", stylers: [{ color: "#1e293b" }] },
+          { featureType: "water", elementType: "geometry", stylers: [{ color: "#050811" }] }
+        ]
+      });
+      googleMapInstance.addListener("click", (e) => handleMapTap(e.latLng.lat(), e.latLng.lng()));
+      renderMap();
+    };
+
+    // Canvas Projection helpers (Zentrum = rules.zoneCenter)
+    const canvas = document.getElementById("fallbackMapCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeFallbackCanvas() {
+      canvas.width = window.innerWidth * window.devicePixelRatio;
+      canvas.height = window.innerHeight * window.devicePixelRatio;
+      canvas.style.width = window.innerWidth + "px";
+      canvas.style.height = window.innerHeight + "px";
+      ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+      renderMap();
+    }
+    window.addEventListener("resize", resizeFallbackCanvas);
+
+    function latLngToXY(lat, lng) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const scale = Math.min(w, h) * 3.1;
+      const dx = (lng - state.rules.zoneCenter.lng) * Math.cos((state.rules.zoneCenter.lat * Math.PI) / 180) * scale;
+      const dy = -(lat - state.rules.zoneCenter.lat) * scale;
+      return { x: w / 2 + dx, y: h / 2 + dy };
+    }
+
+    function xyToLatLng(x, y) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const scale = Math.min(w, h) * 3.1;
+      const lat = state.rules.zoneCenter.lat - (y - h / 2) / scale;
+      const lng = state.rules.zoneCenter.lng + (x - w / 2) / (scale * Math.cos((state.rules.zoneCenter.lat * Math.PI) / 180));
+      return { lat, lng };
+    }
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const { lat, lng } = xyToLatLng(e.clientX - rect.left, e.clientY - rect.top);
+      handleMapTap(lat, lng);
+    });
+
+    function togglePinMode() {
+      pinPlacementMode = !pinPlacementMode;
+      manualMoveMode = false;
+      document.getElementById("pinModeBtn").classList.toggle("border-sky-400", pinPlacementMode);
+      showToast(pinPlacementMode ? "Tippe auf die Karte, um einen Pin zu setzen." : "Pin-Modus beendet.", "blue");
+    }
+
+    function toggleManualMoveMode() {
+      manualMoveMode = !manualMoveMode;
+      pinPlacementMode = false;
+      showToast(manualMoveMode ? "Tippe auf die Karte, um deinen Marker (oder S1) zu verschieben." : "Verschiebe-Modus aus.", "amber");
+    }
+
+    function handleMapTap(lat, lng) {
+      if (pinPlacementMode) {
+        pinPlacementMode = false;
+        document.getElementById("pinModeBtn").classList.remove("border-sky-400");
+        state.pins.push({
+          id: "pin" + Date.now(),
+          label: `Pin (${currentUser.role})`,
+          lat,
+          lng,
+          ownerRole: currentUser.role,
+          ownerId: currentUser.name,
+          visibility: "ALL",
+          color: "#38bdf8"
+        });
+        addLog("PIN", `${currentUser.name} hat einen Pin gesetzt.`);
+        showToast("Pin auf Karte gesetzt!", "green");
+        saveState();
+        return;
+      }
+
+      if (manualMoveMode && currentUser.role === "SL") {
+        // Verschiebe S1 zum Testen der Zonen- und Näherungslogik
+        const p = state.players.S1;
+        p.lat = lat;
+        p.lng = lng;
+        addLog("TEST", "SL hat Marker S1 manuell verschoben.");
+        checkZoneAndProximity();
+        saveState();
+      }
+    }
+
+    function onHistorySliderChange(val) {
+      const lbl = document.getElementById("historySliderLabel");
+      lbl.textContent = Number(val) >= 99 ? "LIVE" : `${val}%`;
+      renderMap();
+    }
+
+    function drawBadge(x, y, text, bg, textColor = "#050811", ring = "#ffffff") {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = ring;
+      ctx.stroke();
+
+      ctx.fillStyle = textColor;
+      ctx.font = "800 9px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x, y + 0.5);
+      ctx.restore();
+    }
+
+    function renderMap() {
+      if (useGoogleMaps && googleMapInstance) {
+        if (gmZoneCircle) gmZoneCircle.setMap(null);
+        gmZoneCircle = new google.maps.Circle({
+          map: googleMapInstance,
+          center: state.rules.zoneCenter,
+          radius: zoneRadiusMeters(),
+          fillColor: "#1d4ed8",
+          fillOpacity: 0.08,
+          strokeColor: "#38bdf8",
+          strokeWeight: 2
+        });
+        return;
+      }
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      // Dunkelblauer Hintergrund + dezentes Radar-Grid
+      ctx.fillStyle = "#050811";
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 48) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 48) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // Zone Kreis
+      const center = latLngToXY(state.rules.zoneCenter.lat, state.rules.zoneCenter.lng);
+      const rPx = Math.min(w, h) * 0.36 * Math.sqrt(state.rules.zoneAreaKm2 / 800);
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, rPx, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(37, 99, 235, 0.09)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Zonen-Beschriftung
+      ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
+      ctx.font = "700 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${state.rules.locationName.toUpperCase()} • ${state.rules.zoneAreaKm2} km²`, center.x, center.y - rPx + 18);
+
+      // Historische Pings (falls Toggle aktiv)
+      if (document.getElementById("toggleHistoryPins")?.checked) {
+        const sliderVal = Number(document.getElementById("historySlider")?.value || 100);
+        const count = Math.ceil((state.pings.length * sliderVal) / 100);
+        state.pings.slice(0, count).forEach((pg) => {
+          const pt = latLngToXY(pg.lat, pg.lng);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = pg.color;
+          ctx.globalAlpha = 0.65;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        });
+      }
+
+      // Allgemeine Pins
+      state.pins.forEach((pin) => {
+        const pt = latLngToXY(pin.lat, pin.lng);
+        ctx.font = "16px serif";
+        ctx.fillText("📌", pt.x, pt.y);
+      });
+
+      // Hunter-HQ (nur Hunter & SL)
+      if (currentUser.role === "SL" || currentUser.role === "HUNTER") {
+        const hq = latLngToXY(state.hunterHQ.lat, state.hunterHQ.lng);
+        drawBadge(hq.x, hq.y, "HQ", "#334155", "#f8fafc", "#94a3b8");
+      }
+
+      // Hunter-Auto
+      if (state.rules.hunterCarActive && (currentUser.role === "SL" || currentUser.role === "HUNTER")) {
+        const car = latLngToXY(state.hunterCar.lat, state.hunterCar.lng);
+        drawBadge(car.x, car.y, "🚗", "#475569", "#ffffff", "#f8fafc");
+      }
+
+      // Hunter Marker
+      const myPlayer = currentUser.role === "PLAYER" ? state.players[`S${currentUser.number}`] : null;
+      const playerHasHunterJoker = myPlayer?.activeJokers?.hunter && myPlayer.activeJokers.hunter.until > Date.now();
+      if (currentUser.role === "SL" || currentUser.role === "HUNTER" || playerHasHunterJoker) {
+        Object.values(state.hunters).forEach((h) => {
+          const pt = latLngToXY(h.lat, h.lng);
+          drawBadge(pt.x, pt.y, h.id, "#64748b", "#ffffff", "#cbd5e1");
+        });
+      }
+
+      // Spieler Marker (Sichtbarkeit je Rolle)
+      Object.values(state.players).forEach((p) => {
+        const isSelf = currentUser.role === "PLAYER" && p.number === currentUser.number;
+        const isPunished = state.game.livePunishmentTargets.includes(p.id);
+        if (currentUser.role === "SL" || isSelf || (currentUser.role === "HUNTER" && isPunished)) {
+          const pt = latLngToXY(p.lat, p.lng);
+          drawBadge(pt.x, pt.y, p.id, p.caught ? "#334155" : p.color, p.number === 3 || p.number === 8 ? "#050811" : "#ffffff", p.outsideSince ? "#ef4444" : "#ffffff");
+        }
+      });
+
+      // Spielleitung Marker (nur SL)
+      if (currentUser.role === "SL") {
+        Object.values(state.slLocations).forEach((sl) => {
+          const pt = latLngToXY(sl.lat, sl.lng);
+          drawBadge(pt.x, pt.y, "SL", "#f8fafc", "#050811", "#38bdf8");
+        });
+      }
+    }
+
+    function requestGPSUpdate() {
+      if (!navigator.geolocation) {
+        showToast("GPS wird von diesem Browser nicht unterstützt.", "amber");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          if (currentUser.role === "PLAYER") {
+            const p = state.players[`S${currentUser.number}`];
+            p.lat = latitude;
+            p.lng = longitude;
+          } else if (currentUser.role === "HUNTER") {
+            const h = state.hunters[`H${currentUser.number}`];
+            h.lat = latitude;
+            h.lng = longitude;
+          } else {
+            state.slLocations[`SL${currentUser.number}`].lat = latitude;
+            state.slLocations[`SL${currentUser.number}`].lng = longitude;
+          }
+          checkZoneAndProximity();
+          showToast("GPS-Standort aktualisiert!", "green");
+          saveState();
+        },
+        () => showToast("GPS-Zugriff verweigert oder nicht verfügbar.", "amber")
+      );
+    }
+
+    function checkZoneAndProximity() {
+      const r = zoneRadiusMeters();
+      const now = Date.now();
+      Object.values(state.players).forEach((p) => {
+        if (p.caught) return;
+        const d = distanceMeters(p.lat, p.lng, state.rules.zoneCenter.lat, state.rules.zoneCenter.lng);
+        if (d > r) {
+          if (!p.outsideSince) {
+            p.outsideSince = now;
+            addLog("ZONE", `${p.id} hat die Zone verlassen! 5-Minuten-Countdown läuft.`);
+            triggerAlertBanner("ZONE VERLASSEN", `${p.id} ist außerhalb der Zone! 5 Min bis Live-Standort.`);
+          } else if (now - p.outsideSince >= 5 * 60 * 1000 && !p.outsideAlerted) {
+            p.outsideAlerted = true;
+            if (!state.game.livePunishmentTargets.includes(p.id)) state.game.livePunishmentTargets.push(p.id);
+            addLog("ZONE", `${p.id} > 5 Min außerhalb: Live-Standort an Hunter aktiviert!`);
+          }
+        } else {
+          p.outsideSince = null;
+          p.outsideAlerted = false;
+        }
+      });
+    }
+
+    /*************************************************************************
+     * 9. SEKUNDEN-TIMER LOOP (SH, SP-INFO)
+     *************************************************************************/
+    setInterval(() => {
+      if (state.game.silentHuntRemainingSec > 0) state.game.silentHuntRemainingSec--;
+      if (state.game.playerInfoRemainingSec > 0) state.game.playerInfoRemainingSec--;
+      if (!document.getElementById("mainApp").classList.contains("hidden")) {
+        document.getElementById("chipSilentTimer").textContent = formatTime(state.game.silentHuntRemainingSec);
+        document.getElementById("chipPlayerInfoTimer").textContent = formatTime(state.game.playerInfoRemainingSec);
+      }
+    }, 1000);
+
+    // Initiale Login-Rolle setzen
+    selectLoginRole("SL");
+  </script>
+</body>
+</html>
